@@ -1,0 +1,12 @@
+---
+- name: Install Git on Ubuntu server
+  hosts: web
+  become: true
+
+  tasks:
+    - name: Install Git via apt
+      ansible.builtin.apt:
+        name: git
+        state: present
+        update_cache: true
+        cache_valid_time: 3600

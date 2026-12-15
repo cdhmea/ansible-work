@@ -1,18 +1,58 @@
 ---
-- name: Configure Nginx on Ubuntu server
-  hosts: web
+- name: Configure web servers
+  hosts: webservers
   become: true
 
+  vars:
+    common_packages:
+      - curl
+      - git
+    app_dirs:
+      - path: /var/log/webapp
+        mode: '0755'
+      - path: /var/www/webapp/static
+        mode: '0755'
+
   tasks:
-    - name: Install Nginx
+    - name: Install common packages
       ansible.builtin.apt:
-        name: nginx
+        name: '{{ item }}'
         state: present
         update_cache: true
         cache_valid_time: 3600
+      loop: '{{ common_packages }}'
 
-    - name: Ensure Nginx is started and enabled on boot
+    - name: Configure Debian/Ubuntu specific components
+      when: ansible_facts['os_family'] == 'Debian'
+      block:
+        - name: Install Nginx
+          ansible.builtin.apt:
+            name: nginx
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+
+        - name: Create application directories
+          ansible.builtin.file:
+            path: '{{ item.path }}'
+            state: directory
+            mode: '{{ item.mode }}'
+          loop: '{{ app_dirs }}'
+
+        - name: Ensure Nginx is started
+          ansible.builtin.service:
+            name: nginx
+            state: started
+          notify: web_updated
+
+  handlers:
+    - name: Restart Nginx
       ansible.builtin.service:
         name: nginx
-        state: started
-        enabled: true
+        state: restarted
+      listen: web_updated
+
+    - name: Log web update event
+      ansible.builtin.debug:
+        msg: 'Web configuration updated on {{ inventory_hostname }}'
+      listen: web_updated
